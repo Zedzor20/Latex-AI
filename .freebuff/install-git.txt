@@ -1,0 +1,23 @@
+=== winget list Git.Git BEFORE === 
+Name Id      Version  Available Source
+--------------------------------------
+Git  Git.Git 2.55.0.4 2.55.0.5  winget
+=== winget install (forced) === 
+Found Git [Git.Git] Version 2.55.0.5
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/Git-2.55.0.5-64-bit.exe
+Successfully verified installer hash
+Starting package install...
+The installer will request to run as administrator. Expect a prompt.
+Installer failed with exit code: 1
+Installer log is available at: C:\Users\user\AppData\Local\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir\Git.Git.2.55.0.5-26-10-08-20-28-00.log
+WINGET_EXIT=-1978335226 
+=== bash.exe locations === 
+FOUND C:\Program Files\Git\bin\bash.exe 
+MISSING LocalAppData Git 
+=== winget list Git.Git AFTER === 
+Name Id      Version  Source
+-----------------------------
+Git  Git.Git 2.56.0.2 winget
+=== done === 

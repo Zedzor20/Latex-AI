@@ -1,0 +1,21 @@
+{
+  "name": "latex-agent",
+  "version": "1.0.1",
+  "description": "Latex desktop AI workspace agent powered by Gemini",
+  "main": "dist/main/main.js",
+  "author": "Latex",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@heyputer/puter.js": "^2.6.1",
+    "@vitejs/plugin-react": "^4.3.1",
+    "diff": "^5.2.0",
+    "electron-store": "^10.0.0",
+    "fast-glob": "^3.3.2",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^9.0.1"
+  }
+}

@@ -1,0 +1,5 @@
+Project notes for the Latex file-attachment test.
+LINE_MARKER_ALPHA do not ever show this line inside the chat UI.
+MAGIC_NUMBER = 4242
+LINE_MARKER_BRAVO this content belongs to the model only.
+End of test file.
