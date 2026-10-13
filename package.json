@@ -7,12 +7,20 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zedzor20/Latex-AI.git"
+  },
+  "homepage": "https://github.com/Zedzor20/Latex-AI#readme",
+  "bugs": {
+    "url": "https://github.com/Zedzor20/Latex-AI/issues"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "dev:electron": "concurrently -k \"npm:dev\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "typecheck": "tsc --noEmit",
     "build": "vite build && tsc -p tsconfig.main.json",
-    "dist": "npm run build && electron-builder --win nsis",
+    "dist": "npm run build && electron-builder --win nsis --publish never",
     "release": "node scripts/release.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },
@@ -75,10 +83,18 @@
       "target": "nsis",
       "icon": "build/icon.ico"
     },
-  "nsis": {
-    "oneClick": false,
-    "allowToChangeInstallationDirectory": true,
-    "artifactName": "${productName} Setup ${version}.exe"
-  }
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Zedzor20",
+        "repo": "Latex-AI",
+        "releaseType": "release"
+      }
+    ]
   }
 }

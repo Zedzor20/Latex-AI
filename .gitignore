@@ -28,6 +28,11 @@ electron-builder.yml
 latest.yml
 app-update.yml
 
+# Local-only release/testing notes — deliberately NOT published
+TESTING.TXT
+TESTING.txt
+release-notes-*.md
+
 # Environment / secrets
 .env
 .env.*
