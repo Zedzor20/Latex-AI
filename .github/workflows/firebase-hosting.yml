@@ -1,0 +1,87 @@
+# Deploy the Latex AI website to Firebase Hosting.
+#
+# WHY THIS IS MANUAL BY DEFAULT
+# A deployment changes what the public sees, so the trigger is deliberately
+# `workflow_dispatch`: nothing reaches the hosting site until a maintainer
+# reviews a build and runs the workflow on purpose. Once that review has
+# happened, uncomment the `push` block below to deploy automatically whenever the
+# website changes on main.
+#
+# REQUIRED SECRET (repository → Settings → Secrets and variables → Actions)
+#   FIREBASE_SERVICE_ACCOUNT — the JSON key of a Google Cloud service account
+#   that has the "Firebase Hosting Admin" role on the latex-automation-agent
+#   project. Create it in the Firebase console (Project settings → Service
+#   accounts), then paste the whole JSON file as the secret value.
+#
+#   The key is read from the secret at deploy time and is never written to the
+#   repository, the build output, or the site. Do not commit a service-account
+#   JSON file, and do not add one to this repository.
+
+name: Deploy website to Firebase Hosting
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Hosting channel to deploy to ("live" is production)
+        required: true
+        default: live
+        type: choice
+        options:
+          - live
+          - preview
+
+  # Uncomment after the first manual deployment has been reviewed and approved:
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - "website/**"
+  #     - "firebase.json"
+  #     - ".firebaserc"
+  #     - ".github/workflows/firebase-hosting.yml"
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  build_and_deploy:
+    name: Build and deploy the website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install website dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Type-check and build the website
+        working-directory: website
+        run: npm run build
+
+      # A deployment must never be able to publish an empty directory or the
+      # Electron app's source tree. Both are checked before anything is uploaded.
+      - name: Verify the build output is the website
+        run: |
+          test -f website/dist/index.html || { echo "::error::website/dist/index.html is missing — refusing to deploy."; exit 1; }
+          test -f website/dist/favicon.png  || { echo "::error::static assets are missing from website/dist — refusing to deploy."; exit 1; }
+          if grep -q "electron" website/dist/index.html; then
+            echo "::error::the build output does not look like the website — refusing to deploy."
+            exit 1
+          fi
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: latex-automation-agent
+          channelId: ${{ github.event.inputs.channel }}

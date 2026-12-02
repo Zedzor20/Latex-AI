@@ -92,15 +92,21 @@ export class UpdateService {
 
   /**
    * Where updates come from, in order:
-   *   1. the configured feed URL (LATEX_UPDATE_FEED_URL),
+   *   1. the configured feed URL (LATEX_UPDATE_FEED_URL) — a deliberate override
+   *      for hosting the same manifest somewhere else;
    *   2. electron-builder's own app-update.yml in the packaged resources —
-   *      emitted automatically from the `build.publish` configuration, which is
-   *      the normal release path, and read by electron-updater itself.
-   * Returns null when neither exists — the honest "not configured" case.
+   *      emitted automatically from `build.publish` (the GitHub Releases feed in
+   *      package.json), and read by electron-updater itself.
+   *
+   * The two cases are kept distinct rather than flattened into one fake URL: an
+   * empty `url` here never reaches electron-updater, which then uses the package
+   * feed it shipped with. `packaged` therefore means "the release configuration
+   * in package.json is the feed", which is exactly what the published release must
+   * match. Returns null when neither exists — the honest "not configured" case.
    */
-  private resolveFeed(): { provider: "generic"; url: string } | null {
+  private resolveFeed(): { kind: "override"; url: string } | { kind: "packaged" } | null {
     const configured = LATEX_UPDATE_FEED_URL.trim();
-    if (configured) return { provider: "generic", url: configured };
+    if (configured) return { kind: "override", url: configured };
     try {
       const resourcesPath = process.resourcesPath;
       if (!resourcesPath) return null;
@@ -108,7 +114,7 @@ export class UpdateService {
         path.join(resourcesPath, "app-update.yml"),
         path.join(resourcesPath, "..", "app-update.yml")
       ]) {
-        if (fs.existsSync(candidate)) return { provider: "generic", url: "" };
+        if (fs.existsSync(candidate)) return { kind: "packaged" };
       }
     } catch {
       // Unreadable resources — treat as not configured.
@@ -215,8 +221,11 @@ export class UpdateService {
       autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = false;
       autoUpdater.logger = null;
+      // Only a deliberate override replaces the packaged feed; the default path
+      // lets electron-updater read app-update.yml, so the installed app checks the
+      // very same GitHub Releases repository the release script publishes to.
       const feed = this.resolveFeed();
-      if (feed?.url) autoUpdater.setFeedURL({ provider: "generic", url: feed.url });
+      if (feed?.kind === "override") autoUpdater.setFeedURL({ provider: "generic", url: feed.url });
 
       autoUpdater.on("checking-for-update", () => {
         this.setState({ state: "checking", message: undefined, reason: undefined }, "update_checking");

@@ -12,6 +12,9 @@ releases/
 
 # Local development and agent artifacts
 .freebuff/
+.tmp-*
+website/node_modules/
+website/dist/
 .tmp-*/
 .planning/
 task_plan.md

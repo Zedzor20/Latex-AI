@@ -28,15 +28,27 @@
  *       `LATEX_WEBSITE_URL` to download the newest version by hand. It never
  *       pretends an automatic update is possible, and never fabricates a URL.
  *
- *  `LATEX_WEBSITE_URL` stays empty until the project has a real public download
- *  page; the UI then explains the situation instead of opening a made-up address.
+ *  `LATEX_WEBSITE_URL` below is the project's real public download page. Only an
+ *  address that actually exists belongs here; leave it empty and the UI explains
+ *  the situation rather than opening a made-up one.
  */
 export const LATEX_UPDATE_FEED_URL = "";
 /**
- * The official Latex download page, used by the "Download Latest Version"
- * button when automatic updating is unavailable. Leave empty until the real
- * site exists — the UI then explains that updates are distributed by the
- * Latex release page instead of opening a made-up address.
+ * The official Latex download page (the website in `website/`), used by the
+ * "Download Latest Version" button when automatic updating is unavailable.
+ *
+ * EMPTY ON PURPOSE — AND WHAT TO PUT HERE.
+ * The website's Firebase Hosting site has not been deployed yet, so its address
+ * (`https://latex-automation-agent.web.app/`) currently answers 404. An address
+ * that does not resolve is exactly what this field must not contain. Once the
+ * first deployment is live — `npm run build` in `website/`, then
+ * `npx firebase deploy --only hosting` — set this to that address. The site's
+ * own Download button resolves the newest stable release itself, so the value
+ * never has to be bumped for a later release.
+ *
+ * Note the scope of the gap: this button only appears in a build with no update
+ * feed at all (`feedConfigured === false`, i.e. run from source). An installed
+ * release carries `app-update.yml` and updates itself without this address.
  */
 export const LATEX_WEBSITE_URL = "";
 

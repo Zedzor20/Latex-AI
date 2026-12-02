@@ -104,6 +104,56 @@ if (githubPublish.owner !== target.owner || githubPublish.repo !== target.repo) 
 }
 console.log(`[release] package publish config: github/${githubPublish.owner}/${githubPublish.repo}`);
 
+// The website's Download button resolves the newest stable release from the
+// same public API, so its configured repository has to be this one. A mismatch
+// would publish a release the download button never offers — or, worse, offer a
+// different project's installer. Refuse it here rather than discovering it after
+// the fact.
+const siteConfigPath = path.join(repo, "website", "src", "content", "site.ts");
+if (!fs.existsSync(siteConfigPath)) fail("website/src/content/site.ts is missing — the download button's source could not be verified.");
+const siteConfig = fs.readFileSync(siteConfigPath, "utf8");
+const releaseSourceBlock = siteConfig.match(/export const RELEASE_SOURCE = \{[\s\S]*?\} as const;/);
+if (!releaseSourceBlock) {
+  // Deliberately fatal: a guard that silently stops matching is worse than none,
+  // because it reports success while checking nothing.
+  fail("could not read RELEASE_SOURCE from website/src/content/site.ts — refusing to assume the website still points at this repository.");
+}
+const webOwner = (releaseSourceBlock[0].match(/owner:\s*"([^"]+)"/) ?? [])[1];
+const webRepo = (releaseSourceBlock[0].match(/repo:\s*"([^"]+)"/) ?? [])[1];
+if (!webOwner || !webRepo) fail("RELEASE_SOURCE in website/src/content/site.ts has no owner/repo — the download button could not resolve a release.");
+if (webOwner !== target.owner || webRepo !== target.repo) {
+  fail(
+    `the website resolves downloads from ${webOwner}/${webRepo}, but this release targets ${target.owner}/${target.repo}.\n` +
+    "  Update RELEASE_SOURCE in website/src/content/site.ts, or fix the release target."
+  );
+}
+console.log(`[release] website download source: github/${webOwner}/${webRepo}`);
+
+// ── 1b. the stable alias the website downloads ─────────────────────────────────
+// The site offers a direct download that needs no API call, so it can keep
+// working when GitHub rate-limits anonymous requests. That URL is
+//   …/releases/latest/download/<STABLE_ASSET_NAME>
+// which only resolves if EVERY release carries an asset under that fixed name.
+// The name lives in two places by necessity (the site can't read this script and
+// the script can't import the site's constants), so it is cross-checked here —
+// the same discipline as the owner/repo check above. A release that forgets the
+// alias would silently break the only download path that survives rate limiting.
+const STABLE_ASSET_NAME = "Latex-Setup.exe";
+const webStableAsset = (siteConfig.match(/export const STABLE_INSTALLER_ASSET = "([^"]+)"/) ?? [])[1];
+if (!webStableAsset) {
+  fail(
+    "could not read STABLE_INSTALLER_ASSET from website/src/content/site.ts —\n" +
+      "  refusing to assume the website's fallback download name still matches this release."
+  );
+}
+if (webStableAsset !== STABLE_ASSET_NAME) {
+  fail(
+    `the website downloads ${webStableAsset} for its stable fallback, but this release publishes ${STABLE_ASSET_NAME}.\n` +
+      "  Update STABLE_INSTALLER_ASSET in website/src/content/site.ts, or STABLE_ASSET_NAME here."
+  );
+}
+console.log(`[release] website stable alias: ${STABLE_ASSET_NAME}`);
+
 // ── 2. version sanity ────────────────────────────────────────────────────────
 const pkg = JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8"));
 const version = pkg.version;
@@ -114,7 +164,23 @@ if (!process.env.GH_TOKEN && !process.env.GITHUB_TOKEN) {
   console.warn("[release] metadata, but `gh release create` / `electron-builder --publish` will fail to upload.");
 }
 
-// ── 3. build ─────────────────────────────────────────────────────────────────
+// ── 3. release notes must already be on the website ──────────────────────────
+// The site's download button looks up whatever is newest, so the download itself
+// needs no editing — but the release timeline on the page is still maintained by
+// hand, and a release that is missing from it leaves visitors reading an
+// out-of-date changelog. Checked before the (slow) build so the fix is one edit
+// away rather than one build away.
+const versionLiteral = `version: "${version}"`;
+if (!siteConfig.includes(versionLiteral)) {
+  fail(
+    `the website's release timeline has no entry for ${version}.\n` +
+      `  Add it at the TOP of RELEASES in website/src/content/site.ts (${versionLiteral}, …),\n` +
+      "  copied from LATEX_RELEASES in src/shared/updates.ts, then run the release again."
+  );
+}
+console.log(`[release] website timeline: ${version} documented`);
+
+// ── 4. build ─────────────────────────────────────────────────────────────────
 run("npm", ["run", "typecheck"]);
 run("npm", ["run", "build"]);
 
@@ -127,7 +193,7 @@ run("npx", [
   "-c.publish.releaseType=release"
 ]);
 
-// ── 4. verify the release artifacts ──────────────────────────────────────────
+// ── 5. verify the release artifacts ──────────────────────────────────────────
 // Do NOT choose the first .exe in the output directory: it may contain old
 // installers from previous local builds. The manifest and GitHub Release must
 // name the installer for THIS package.json version, exactly.
@@ -149,6 +215,17 @@ if (manifestUrl !== installer) fail(`latest.yml names ${manifestUrl ?? "no insta
 const manifestSha = (manifest.match(/^sha512:\s*(\S+)/m) ?? [])[1];
 const fileSha = crypto.createHash("sha512").update(fs.readFileSync(installerPath)).digest("base64");
 if (manifestSha !== fileSha) fail("latest.yml sha512 does not match the installer that would be uploaded.");
+
+// The stable alias: the same bytes under the fixed name the website links to, so
+// `…/releases/latest/download/Latex-Setup.exe` always serves the newest stable
+// installer without any API call. It is a COPY uploaded alongside the versioned
+// installer — latest.yml still names the versioned file, so the desktop updater is
+// entirely unaffected by it. The trade-off (one extra upload of installer size per
+// release) buys the only download path that survives GitHub's rate limiting.
+const stableAliasPath = path.join(output, STABLE_ASSET_NAME);
+fs.copyFileSync(installerPath, stableAliasPath);
+const aliasSha = crypto.createHash("sha512").update(fs.readFileSync(stableAliasPath)).digest("base64");
+if (aliasSha !== fileSha) fail("the stable alias is not byte-identical to the installer — refusing to publish it.");
 
 // The app must carry the feed it will read at runtime.
 const appUpdate = path.join(output, "win-unpacked", "resources", "app-update.yml");
@@ -175,9 +252,10 @@ console.log("\n[release] ✓ artifacts verified:");
 console.log(`[release]   ${installer}`);
 console.log(`[release]   ${blockmap}`);
 console.log(`[release]   latest.yml (version ${manifestVersion}, sha512 verified)`);
+console.log(`[release]   ${STABLE_ASSET_NAME} (stable website alias, same bytes)`);
 console.log(`[release]   resources/app-update.yml (provider: github)`);
 
-// ── 5. release notes, generated from the SAME changelog the app shows ──────
+// ── 6. release notes, generated from the SAME changelog the app shows ──────
 // The GitHub Release body and the in-app What's New dialog are rendered from
 // one source (`shared/updates`), so they can never drift apart.
 const mod = await import(`file://${path.join(repo, "dist", "shared", "updates.js")}`);
@@ -196,15 +274,26 @@ fs.writeFileSync(
 );
 console.log(`[release] release notes → ${path.basename(notesFile)}`);
 
-// ── 6. publish ───────────────────────────────────────────────────────────────
+// ── 7. publish ───────────────────────────────────────────────────────────────
 console.log(`\n[release] Publish with:\n`);
 console.log(
   `  gh release create "v${version}" ` +
     `"${path.join(output, installer)}" ` +
+    `"${path.join(output, stableAliasPath)}" ` +
     `"${path.join(output, blockmap)}" ` +
     `"${latestPath}" ` +
     `--repo "${target.owner}/${target.repo}" ` +
     `--title "Latex ${version}" --notes-file "${notesFile}" --latest`
 );
 console.log(`\n[release] Installed Latex builds will then detect v${version}, download it in the background,`);
-console.log("[release] and offer Restart & Update. No account, no login, no Latex server involved.\n");
+console.log("[release] and offer Restart & Update. No account, no login, no Latex server involved.");
+console.log("\n[release] Publish it as a NORMAL release, not a draft and not a pre-release:");
+console.log("[release]   • a draft is invisible to everyone, and the website would keep offering the previous version;");
+console.log("[release]   • a pre-release is skipped by GitHub's `releases/latest`, so the website's Download for Windows");
+console.log("[release]     button would keep pointing at the last stable build instead of this one.");
+console.log("\n[release] All four assets are required. latest.yml drives the desktop updater, and");
+console.log(`[release] ${STABLE_ASSET_NAME} is what the website's Download button links to when it cannot`);
+console.log("[release] reach the API (rate limiting), so it must be uploaded with every release.");
+console.log("[release] The website needs no edit for the download itself: it reads the newest stable");
+console.log("[release] release from GitHub when the page loads, and falls back to the stable alias when");
+console.log("[release] that lookup fails.\n");

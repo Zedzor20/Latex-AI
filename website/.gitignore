@@ -1,0 +1,17 @@
+# Website dependencies and build output (the site is built by Vite into dist/)
+node_modules/
+dist/
+
+# Vite / Firebase local caches
+.vite/
+.firebase/
+firebase-debug.log*
+ui-debug.log*
+
+# Local browser-verification scripts and screenshots.
+verify-shots/
+
+# Local environment overrides — never commit real values.
+.env
+.env.*
+!.env.example
